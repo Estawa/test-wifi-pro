@@ -4,6 +4,8 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -517,6 +519,7 @@ public class MainActivity extends Activity {
         });
         updateBeepButton();
         content.addView(beepButton);
+        exportButtons();
 
         content.addView(label("Comment lire le signal"));
         content.addView(info(
@@ -696,6 +699,7 @@ public class MainActivity extends Activity {
         final JSONArray rooms = rooms();
         content.addView(label("Bilan de la maison"));
         content.addView(info(summary(rooms)));
+        exportButtons();
 
         final CheckBox full = new CheckBox(this);
         full.setText("Inclure le débit internet (≈ 1 min par pièce au lieu de 30 s)");
@@ -764,9 +768,6 @@ public class MainActivity extends Activity {
         add.setOnClickListener(v -> editRoomName(-1));
         content.addView(add);
 
-        Button share = bigButton("📤 Partager le bilan", "#455A64");
-        share.setOnClickListener(v -> shareReport());
-        content.addView(share);
     }
 
     String shortLine(JSONObject r) {
@@ -961,23 +962,121 @@ public class MainActivity extends Activity {
         return v < 0 ? "échec" : fmt0(v) + " Mbit/s";
     }
 
-    void shareReport() {
-        JSONArray rooms = rooms();
+    /** Tous les résultats en texte, à coller dans une discussion avec Claude pour analyse. */
+    String fullReport() {
         StringBuilder b = new StringBuilder();
-        b.append("BILAN WI-FI — ").append(date(System.currentTimeMillis())).append("\n(Test Wi-Fi Pro v")
-                .append(versionName).append(")\n\n");
-        b.append(summary(rooms)).append("\n\n");
+        b.append("RÉSULTATS TEST WI-FI PRO — ").append(date(System.currentTimeMillis()))
+                .append(" (v").append(versionName).append(")\n");
+        b.append("Téléphone : ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                .append(", Android ").append(Build.VERSION.RELEASE).append("\n\n");
+
+        Snap s = snap();
+        b.append("=== CONNEXION ACTUELLE ===\n");
+        if (!s.connected) b.append("Pas connecté au Wi-Fi\n");
+        else {
+            b.append("Réseau : ").append(s.ssid == null ? "?" : s.ssid).append('\n')
+                    .append("Point d'accès : ").append(apName(s.bssid)).append(" (").append(s.bssid).append(")\n")
+                    .append("Signal : ").append(s.rssi).append(" dBm — ").append(LEVELS[level(s.rssi)]).append('\n')
+                    .append("Bande : ").append(band(s.freq)).append(", canal ").append(channel(s.freq))
+                    .append(", ").append(s.freq).append(" MHz\n")
+                    .append("Liaison : ").append(s.link).append(" Mbit/s");
+            if (s.tx > 0 || s.rx > 0) b.append(" (envoi ").append(s.tx).append(", réception ").append(s.rx).append(")");
+            b.append('\n');
+            if (s.std >= 0) b.append("Norme : ").append(standard(s.std)).append('\n');
+            b.append("Box : ").append(gatewayIp()).append('\n');
+        }
+
+        JSONArray rooms = rooms();
+        b.append("\n=== BILAN ===\n").append(summary(rooms)).append('\n');
+
+        b.append("\n=== MESURES PAR PIÈCE (toutes) ===\n");
         for (int i = 0; i < rooms.length(); i++) {
             JSONObject room = rooms.optJSONObject(i);
-            JSONObject r = lastResult(room);
-            b.append("■ ").append(room.optString("name")).append('\n');
-            b.append(r == null ? "pas mesurée" : resultText(r)).append("\n\n");
+            JSONArray res = room.optJSONArray("results");
+            b.append("\n■ ").append(room.optString("name"));
+            if (res == null || res.length() == 0) {
+                b.append(" : pas mesurée\n");
+                continue;
+            }
+            b.append(" (").append(res.length()).append(" mesure(s))\n");
+            for (int k = res.length() - 1; k >= 0; k--) b.append(resultText(res.optJSONObject(k))).append('\n');
         }
+
+        b.append("\n=== POINTS D'ACCÈS NOMMÉS ===\n");
+        JSONObject names = apNames();
+        if (names.length() == 0) b.append("aucun\n");
+        java.util.Iterator<String> it = names.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            b.append("• ").append(names.optString(k)).append(" = ").append(k).append('\n');
+        }
+
+        b.append("\n=== POINTS D'ACCÈS CAPTÉS ICI (dernière recherche) ===\n");
+        List<ScanResult> seen = sameNetwork(s.ssid);
+        if (seen.isEmpty()) b.append("aucun (faire une recherche dans l'onglet Box / Rép.)\n");
+        for (ScanResult r : seen) {
+            String bs = r.BSSID.toLowerCase(Locale.ROOT);
+            b.append("• ").append(apName(bs)).append(" — ").append(r.level).append(" dBm, ")
+                    .append(band(r.frequency)).append(" canal ").append(channel(r.frequency))
+                    .append(" — ").append(bs).append(bs.equals(s.bssid) ? " (connecté)" : "").append('\n');
+        }
+
+        b.append("\n=== TESTS DE DÉBIT (onglet Débit) ===\n");
+        JSONArray f;
+        try {
+            f = new JSONArray(prefs.getString("free", "[]"));
+        } catch (Exception e) {
+            f = new JSONArray();
+        }
+        if (f.length() == 0) b.append("aucun\n");
+        for (int i = f.length() - 1; i >= 0; i--) {
+            JSONObject r = f.optJSONObject(i);
+            b.append("• ").append(date(r.optLong("t"))).append(" — ").append(r.optInt("rssi")).append(" dBm, ")
+                    .append(r.optString("apn"))
+                    .append(" | box ").append(pingText(r.optDouble("pingBox", -1), r.optDouble("lossBox", 0), r.optDouble("jitBox", -1)))
+                    .append(" | internet ").append(pingText(r.optDouble("pingNet", -1), r.optDouble("lossNet", 0), -1))
+                    .append(" | ↓ ").append(speedText(r.optDouble("down", -1)))
+                    .append(" ↑ ").append(speedText(r.optDouble("up", -1))).append('\n');
+        }
+        return b.toString().trim();
+    }
+
+    /** Boutons « Copier pour Claude » et « Envoyer », présents dans chaque onglet. */
+    void exportButtons() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button copy = smallButton("📋 Copier pour Claude");
+        copy.setBackground(round(Color.parseColor("#6A1B9A")));
+        copy.setLayoutParams(weight());
+        copy.setOnClickListener(v -> copyReport());
+        row.addView(copy);
+        Button send = smallButton("📤 Envoyer");
+        send.setBackground(round(Color.parseColor("#6A1B9A")));
+        send.setLayoutParams(weight());
+        send.setOnClickListener(v -> shareReport());
+        row.addView(send);
+        content.addView(row);
+    }
+
+    void copyReport() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("Résultats Wi-Fi", fullReport()));
+            new AlertDialog.Builder(this).setTitle("Résultats copiés")
+                    .setMessage("Tous tes résultats sont copiés.\n\nOuvre ta discussion avec Claude, fais un appui long "
+                            + "dans la zone de message, choisis « Coller », puis envoie.")
+                    .setPositiveButton("OK", null).show();
+        } catch (Exception e) {
+            toast("Copie impossible : utilise « Envoyer »");
+        }
+    }
+
+    void shareReport() {
         Intent i = new Intent(Intent.ACTION_SEND);
         i.setType("text/plain");
-        i.putExtra(Intent.EXTRA_SUBJECT, "Bilan Wi-Fi de la maison");
-        i.putExtra(Intent.EXTRA_TEXT, b.toString().trim());
-        startActivity(Intent.createChooser(i, "Partager le bilan"));
+        i.putExtra(Intent.EXTRA_SUBJECT, "Résultats Wi-Fi de la maison");
+        i.putExtra(Intent.EXTRA_TEXT, fullReport());
+        startActivity(Intent.createChooser(i, "Envoyer les résultats"));
     }
 
     // ----------------------------------------------------------- Mesure
@@ -1386,6 +1485,7 @@ public class MainActivity extends Activity {
         apList = new LinearLayout(this);
         apList.setOrientation(LinearLayout.VERTICAL);
         content.addView(apList);
+        exportButtons();
         fillApList(false);
     }
 
@@ -1447,6 +1547,7 @@ public class MainActivity extends Activity {
         Button quick = bigButton("⏱ Latence vers la box seulement", "#37474F");
         quick.setOnClickListener(v -> runQuickPing());
         content.addView(quick);
+        exportButtons();
 
         content.addView(label("Derniers tests"));
         JSONArray f;
@@ -1587,7 +1688,7 @@ public class MainActivity extends Activity {
                     + "points d'accès utilisés, et pièces où le téléphone reste sur un point d'accès plus faible "
                     + "que celui qu'il capte.\n"
                     + "• Détails : les 10 dernières mesures de la pièce.\n"
-                    + "• Partager le bilan : envoie le bilan en texte (WhatsApp, e-mail…).\n\n"
+                    + "\n"
                     + "ONGLET BOX / RÉP.\n"
                     + "• « Rechercher » liste les points d'accès de ton réseau, du plus fort au plus faible.\n"
                     + "• Touche une ligne pour la nommer (Box 5 GHz, Répéteur 2,4 GHz…).\n"
@@ -1602,10 +1703,17 @@ public class MainActivity extends Activity {
                     + "jusqu'à −80 faible ; au-delà très faible.\n"
                     + "Enceinte Echo : il faut au moins « Correct » et presque aucun ping perdu.\n"
                     + "Latence box : moins de 5 ms parfait ; plus de 20 ms ou des pertes = Wi-Fi fragile.\n\n"
+                    + "ENVOYER SES RÉSULTATS À CLAUDE\n"
+                    + "Dans chaque onglet : « 📋 Copier pour Claude » copie TOUS les résultats (connexion actuelle, bilan, "
+                    + "toutes les mesures de chaque pièce, points d'accès nommés et captés, tests de débit). "
+                    + "Ouvre la discussion avec Claude, appui long dans la zone de message, « Coller », envoyer. "
+                    + "« 📤 Envoyer » fait la même chose par WhatsApp, e-mail ou directement vers l'appli Claude.\n\n"
                     + "MISE À JOUR\n"
                     + "Onglet Notice → « Vérifier les mises à jour » → Télécharger, puis ouvrir l'APK. "
                     + "Pièces, noms et mesures sont conservés.\n\n"
                     + "VERSIONS\n"
+                    + "1.1 (18/12/2026) : boutons « Copier pour Claude » et « Envoyer » dans chaque onglet, "
+                    + "avec tous les résultats détaillés.\n"
                     + "1.0 (18/12/2026) : première version — direct, pièces, box/répéteur, débit, bilan, notice.\n";
 
     // ======================================================================

@@ -12,4 +12,6 @@ Appli Android pour tester la qualité du Wi-Fi de la maison.
 À chaque envoi sur la branche `main`, GitHub Actions construit l'APK signé et le publie dans **Releases** (`test-wifi-pro.apk`).
 Lien direct : https://github.com/Estawa/test-wifi-pro/releases/latest/download/test-wifi-pro.apk
 
-Version 1.0 — 18/12/2026
+- **Copier pour Claude / Envoyer** (chaque onglet) : tous les résultats détaillés en texte, à coller dans une discussion avec Claude pour analyse.
+
+Version 1.1 — 18/12/2026
