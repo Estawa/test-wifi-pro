@@ -209,6 +209,7 @@ public class MainActivity extends Activity {
 
         askPermissions();
         showTab(0);
+        checkUpdate(true);
     }
 
     @Override
@@ -1607,7 +1608,7 @@ public class MainActivity extends Activity {
 
     void showNotice() {
         Button upd = bigButton("🔄 Vérifier les mises à jour", "#1565C0");
-        upd.setOnClickListener(v -> checkUpdate());
+        upd.setOnClickListener(v -> checkUpdate(false));
         content.addView(upd);
         Button pdf = bigButton("📄 Ouvrir la notice PDF", "#37474F");
         pdf.setOnClickListener(v -> open(PDF_URL));
@@ -1618,8 +1619,9 @@ public class MainActivity extends Activity {
         content.addView(t);
     }
 
-    void checkUpdate() {
-        toast("Recherche de mise à jour…");
+    /** silent = vérification automatique à l'ouverture : ne dit rien s'il n'y a rien de nouveau. */
+    void checkUpdate(final boolean silent) {
+        if (!silent) toast("Recherche de mise à jour…");
         worker.execute(() -> {
             String tag = null;
             try {
@@ -1637,8 +1639,9 @@ public class MainActivity extends Activity {
             }
             final String ftag = tag;
             handler.post(() -> {
+                if (isFinishing()) return;
                 if (ftag == null) {
-                    toast("Impossible de vérifier (pas d'internet ?)");
+                    if (!silent) toast("Impossible de vérifier (pas d'internet ?)");
                     return;
                 }
                 int remote = -1;
@@ -1653,7 +1656,7 @@ public class MainActivity extends Activity {
                                     + "par-dessus (tes pièces et mesures sont conservées).")
                             .setPositiveButton("Télécharger", (d, w) -> open(APK_URL))
                             .setNegativeButton("Plus tard", null).show();
-                } else {
+                } else if (!silent) {
                     toast("Tu as déjà la dernière version (" + versionName + ")");
                 }
             });
@@ -1709,9 +1712,11 @@ public class MainActivity extends Activity {
                     + "Ouvre la discussion avec Claude, appui long dans la zone de message, « Coller », envoyer. "
                     + "« 📤 Envoyer » fait la même chose par WhatsApp, e-mail ou directement vers l'appli Claude.\n\n"
                     + "MISE À JOUR\n"
-                    + "Onglet Notice → « Vérifier les mises à jour » → Télécharger, puis ouvrir l'APK. "
+                    + "À chaque ouverture, l'appli vérifie seule s'il existe une nouvelle version et propose de la télécharger. "
+                    + "On peut aussi vérifier à la main : onglet Notice → « Vérifier les mises à jour » → Télécharger, puis ouvrir l'APK. "
                     + "Pièces, noms et mesures sont conservés.\n\n"
                     + "VERSIONS\n"
+                    + "1.2 (18/12/2026) : recherche automatique des mises à jour à chaque ouverture.\n"
                     + "1.1 (18/12/2026) : boutons « Copier pour Claude » et « Envoyer » dans chaque onglet, "
                     + "avec tous les résultats détaillés.\n"
                     + "1.0 (18/12/2026) : première version — direct, pièces, box/répéteur, débit, bilan, notice.\n";

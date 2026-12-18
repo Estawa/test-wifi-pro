@@ -37,8 +37,8 @@ jobs:
       - name: Publier l'APK (dernière version)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.${{ github.run_number }}
-          name: Test Wi-Fi Pro v1.1.${{ github.run_number }}
+          tag_name: v1.2.${{ github.run_number }}
+          name: Test Wi-Fi Pro v1.2.${{ github.run_number }}
           files: |
             test-wifi-pro.apk
             notice-test-wifi-pro.pdf

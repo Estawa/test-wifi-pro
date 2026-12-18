@@ -14,4 +14,6 @@ Lien direct : https://github.com/Estawa/test-wifi-pro/releases/latest/download/t
 
 - **Copier pour Claude / Envoyer** (chaque onglet) : tous les résultats détaillés en texte, à coller dans une discussion avec Claude pour analyse.
 
-Version 1.1 — 18/12/2026
+Mises à jour : vérification automatique à chaque ouverture.
+
+Version 1.2 — 18/12/2026

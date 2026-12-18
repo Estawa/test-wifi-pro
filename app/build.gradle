@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-// Numéro de version : 1.1.<numéro de construction GitHub>
+// Numéro de version : 1.2.<numéro de construction GitHub>
 def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
 
 android {
@@ -14,7 +14,7 @@ android {
         minSdk 23
         targetSdk 34
         versionCode runNumber
-        versionName "1.1." + runNumber
+        versionName "1.2." + runNumber
     }
 
     signingConfigs {
