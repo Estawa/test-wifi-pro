@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Numéro de version : 1.0.<numéro de construction GitHub>
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+
+android {
+    namespace 'fr.guilhem.testwifi'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'fr.guilhem.testwifi'
+        minSdk 23
+        targetSdk 34
+        versionCode runNumber
+        versionName "1.0." + runNumber
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('release.jks')
+            storePassword 'guilhem2026'
+            keyAlias 'testwifi'
+            keyPassword 'guilhem2026'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

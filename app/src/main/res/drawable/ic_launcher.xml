@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#1A1A1A" android:pathData="M0,0h108v108h-108z" />
+    <!-- Arcs du Wi-Fi -->
+    <path android:strokeColor="#FFB300" android:strokeWidth="8" android:strokeLineCap="round"
+        android:pathData="M22,46 A46,46 0 0 1 86,46" />
+    <path android:strokeColor="#FFB300" android:strokeWidth="8" android:strokeLineCap="round"
+        android:pathData="M34,58 A29,29 0 0 1 74,58" />
+    <path android:strokeColor="#FFB300" android:strokeWidth="8" android:strokeLineCap="round"
+        android:pathData="M45,69 A13,13 0 0 1 63,69" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,82m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+</vector>
